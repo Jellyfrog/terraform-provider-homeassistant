@@ -20,6 +20,11 @@ Breaking changes are marked **Breaking** (ADR-0018, ADR-0019).
 - Fixed: a rejected `homeassistant_automation` or `homeassistant_script` shows Home Assistant's
   message again. Home Assistant 2026.12 answers with a longer body, of which the provider showed
   the first 512 bytes as raw JSON.
+- New data source `homeassistant_entity_registry` lists the entity registry
+  (`config/entity_registry/list`), including disabled entities, with `device_id`, `domain`,
+  `platform`, and `entity_category` filters. Each entry has `id`, `entity_id`, `unique_id`,
+  `platform`, `device_id`, `entity_category`, `disabled_by`, and `hidden_by`. One read and a `for`
+  expression find the primary entities of many devices (#89, #90).
 
 ## 1.1.0
 
