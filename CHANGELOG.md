@@ -33,6 +33,9 @@ Breaking changes are marked **Breaking** (ADR-0018, ADR-0019).
   `platform`, and `entity_category` filters. Each entry has `id`, `entity_id`, `unique_id`,
   `platform`, `device_id`, `entity_category`, `disabled_by`, and `hidden_by`. One read and a `for`
   expression find the primary entities of many devices (#89, #90).
+- New resources `homeassistant_assist_pipeline` and `homeassistant_preferred_assist_pipeline`: Assist
+  pipelines (conversation agent, speech-to-text, text-to-speech, wake word) and which one is
+  preferred (#119).
 
 ## 1.1.0
 
