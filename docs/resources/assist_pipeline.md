@@ -3,12 +3,12 @@
 page_title: "homeassistant_assist_pipeline Resource - homeassistant"
 subcategory: ""
 description: |-
-  An Assist pipeline (Settings > Voice assistants): the conversation agent, speech-to-text, text-to-speech, and wake word that a voice assistant uses. Which pipeline is preferred is homeassistant_preferred_assist_pipeline. Home Assistant refuses to delete the preferred pipeline.
+  An Assist pipeline (Settings > Voice assistants): the conversation agent, speech-to-text, text-to-speech, and wake word that a voice assistant uses. Which pipeline is preferred is homeassistant_preferred_assist_pipeline. Home Assistant refuses to delete the preferred pipeline, and destroying homeassistant_preferred_assist_pipeline doesn't change which one that is: before destroying the preferred pipeline, make another one preferred.
 ---
 
 # homeassistant_assist_pipeline (Resource)
 
-An Assist pipeline (Settings > Voice assistants): the conversation agent, speech-to-text, text-to-speech, and wake word that a voice assistant uses. Which pipeline is preferred is `homeassistant_preferred_assist_pipeline`. Home Assistant refuses to delete the preferred pipeline.
+An Assist pipeline (Settings > Voice assistants): the conversation agent, speech-to-text, text-to-speech, and wake word that a voice assistant uses. Which pipeline is preferred is `homeassistant_preferred_assist_pipeline`. Home Assistant refuses to delete the preferred pipeline, and destroying `homeassistant_preferred_assist_pipeline` doesn't change which one that is: before destroying the preferred pipeline, make another one preferred.
 
 ## Example Usage
 
@@ -42,9 +42,9 @@ resource "homeassistant_assist_pipeline" "home" {
 ### Optional
 
 - `prefer_local_intents` (Boolean) Whether commands Home Assistant understands itself ("turn on the lights") are handled locally before the conversation agent is asked. Defaults to `false`.
-- `stt_engine` (String) Speech-to-text engine, e.g. the `stt.` entity of a Wyoming faster-whisper server. Unset, the pipeline takes no speech.
+- `stt_engine` (String) Speech-to-text engine, e.g. the `stt.` entity of a Wyoming faster-whisper server. Unset, the pipeline takes no speech. Requires `stt_language`.
 - `stt_language` (String) Language for speech-to-text, e.g. `en`.
-- `tts_engine` (String) Text-to-speech engine, e.g. `tts.piper`. Unset, the pipeline doesn't speak.
+- `tts_engine` (String) Text-to-speech engine, e.g. `tts.piper`. Unset, the pipeline doesn't speak. Requires `tts_language`.
 - `tts_language` (String) Language for text-to-speech, e.g. `en_US`.
 - `tts_voice` (String) Text-to-speech voice, e.g. `en_US-lessac-medium`.
 - `wake_word_entity` (String) Wake word engine for streaming wake word detection in Home Assistant, e.g. a `wake_word.` entity. Satellites that detect their wake word on the device don't use it.

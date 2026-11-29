@@ -70,6 +70,20 @@ func TestAccAssistPipeline(t *testing.T) {
 		CheckDestroy:             func(s *terraform.State) error { return checkAssistPipelineGone(t, "Acc Pipeline Renamed")(s) },
 		Steps: []resource.TestStep{
 			{
+				// An engine without its language is refused at plan, not by HA at apply.
+				Config: acctest.ProviderConfig + `
+resource "homeassistant_assist_pipeline" "test" {
+  name                  = "Acc Pipeline"
+  language              = "en"
+  conversation_engine   = "conversation.home_assistant"
+  conversation_language = "en"
+  tts_engine            = "tts.piper"
+}
+`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`Attribute\s+"tts_language"\s+must\s+be\s+specified\s+when\s+"tts_engine"\s+is\s+specified`),
+			},
+			{
 				Config: acctest.ProviderConfig + `
 resource "homeassistant_assist_pipeline" "test" {
   name                  = "Acc Pipeline"

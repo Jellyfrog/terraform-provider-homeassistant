@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -109,8 +110,14 @@ func TestAssistPipelinesWrite(t *testing.T) {
 	if err := p.Delete(ctx, "gone"); err != nil {
 		t.Errorf("Delete(gone) = %v; want nil for a pipeline that is already gone", err)
 	}
+	// The preferred pipeline: ErrPreferredPipeline, still carrying HA's not_allowed, and a hint
+	// on what to do.
 	var wsErr *WSError
-	if err := p.Delete(ctx, "preferred"); !errors.As(err, &wsErr) || wsErr.Code != "not_allowed" {
-		t.Errorf("Delete(preferred) = %v; want HA's not_allowed", err)
+	err = p.Delete(ctx, "preferred")
+	if !errors.Is(err, ErrPreferredPipeline) || !errors.As(err, &wsErr) || wsErr.Code != "not_allowed" {
+		t.Errorf("Delete(preferred) = %v; want ErrPreferredPipeline wrapping HA's not_allowed", err)
+	}
+	if d := ErrorDetail(err); !strings.Contains(d, "Make another pipeline preferred first") {
+		t.Errorf("ErrorDetail(Delete(preferred)) = %q; want the hint", d)
 	}
 }

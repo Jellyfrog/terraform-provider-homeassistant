@@ -54,6 +54,10 @@ func ErrorDetail(err error) string {
 	case errors.Is(err, ErrUnauthorized):
 		return err.Error() + "\n\nCreate a new long-lived access token of an admin user in your " +
 			"Home Assistant profile and set it as the provider `token`."
+	case errors.Is(err, ErrPreferredPipeline):
+		return err.Error() + "\n\nMake another pipeline preferred first, in Home Assistant (Settings > " +
+			"Voice assistants) or with `homeassistant_preferred_assist_pipeline`, then apply again. " +
+			"Destroying `homeassistant_preferred_assist_pipeline` doesn't change which pipeline is preferred."
 	}
 	if hint := flowHint(err); hint != "" {
 		return err.Error() + "\n\n" + hint

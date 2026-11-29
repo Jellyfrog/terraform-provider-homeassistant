@@ -3,7 +3,12 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 )
+
+// ErrPreferredPipeline means Home Assistant refused to delete a pipeline because it is the
+// preferred one (`not_allowed`). The error wraps HA's *WSError.
+var ErrPreferredPipeline = errors.New("home assistant refuses to delete the preferred Assist pipeline")
 
 // AssistPipeline is an Assist pipeline (`assist_pipeline/pipeline/*`): the conversation agent,
 // speech-to-text, text-to-speech, and wake word a voice assistant uses. Engines and languages
@@ -80,12 +85,17 @@ func (p AssistPipelines) Update(ctx context.Context, id string, fields map[strin
 }
 
 // Delete removes a pipeline. A pipeline that is already gone is not an error. Home Assistant
-// refuses to delete the preferred pipeline.
+// refuses to delete the preferred pipeline: that is ErrPreferredPipeline.
 func (p AssistPipelines) Delete(ctx context.Context, id string) error {
 	err := p.ws.Command(ctx, assistPipelinePrefix+"/delete", map[string]any{"pipeline_id": id}, nil)
 	var wsErr *WSError
-	if errors.As(err, &wsErr) && wsErr.Code == "not_found" {
-		return nil
+	if errors.As(err, &wsErr) {
+		switch wsErr.Code {
+		case "not_found":
+			return nil
+		case "not_allowed":
+			return fmt.Errorf("%w: %w", ErrPreferredPipeline, err)
+		}
 	}
 	return err
 }

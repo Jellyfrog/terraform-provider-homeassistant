@@ -3,12 +3,12 @@
 page_title: "homeassistant_preferred_assist_pipeline Resource - homeassistant"
 subcategory: ""
 description: |-
-  Which Assist pipeline is preferred: the one voice assistants set to "preferred" use, and the default in the UI. There is exactly one per Home Assistant instance, so there is nothing to create: the resource sets it. Destroying the resource only forgets it; the preferred pipeline stays as it is.
+  Which Assist pipeline is preferred: the one voice assistants set to "preferred" use, and the default in the UI. There is exactly one per Home Assistant instance, so there is nothing to create: the resource sets it. Destroying the resource only forgets it; the preferred pipeline stays as it is. Home Assistant refuses to delete the preferred pipeline, so to destroy that homeassistant_assist_pipeline too (tofu destroy), first make another pipeline preferred, in the UI or by pointing this resource at it.
 ---
 
 # homeassistant_preferred_assist_pipeline (Resource)
 
-Which Assist pipeline is preferred: the one voice assistants set to "preferred" use, and the default in the UI. There is exactly one per Home Assistant instance, so there is nothing to create: the resource sets it. Destroying the resource only forgets it; the preferred pipeline stays as it is.
+Which Assist pipeline is preferred: the one voice assistants set to "preferred" use, and the default in the UI. There is exactly one per Home Assistant instance, so there is nothing to create: the resource sets it. Destroying the resource only forgets it; the preferred pipeline stays as it is. Home Assistant refuses to delete the preferred pipeline, so to destroy that `homeassistant_assist_pipeline` too (`tofu destroy`), first make another pipeline preferred, in the UI or by pointing this resource at it.
 
 ## Example Usage
 

@@ -44,7 +44,9 @@ func (r *preferredAssistPipelineResource) Schema(_ context.Context, _ resource.S
 		Description: "Which Assist pipeline is preferred: the one voice assistants set to \"preferred\" use, " +
 			"and the default in the UI. There is exactly one per Home Assistant instance, so there is " +
 			"nothing to create: the resource sets it. Destroying the resource only forgets it; the " +
-			"preferred pipeline stays as it is.",
+			"preferred pipeline stays as it is. Home Assistant refuses to delete the preferred pipeline, " +
+			"so to destroy that `homeassistant_assist_pipeline` too (`tofu destroy`), first make another " +
+			"pipeline preferred, in the UI or by pointing this resource at it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Always `" + preferredAssistPipelineID + "`. Import with this ID.",
@@ -119,7 +121,8 @@ func (r *preferredAssistPipelineResource) Update(ctx context.Context, req resour
 }
 
 // Delete forgets the resource. Home Assistant always has a preferred pipeline, so there is
-// nothing to undo.
+// nothing to undo. The pipeline stays preferred, so HA refuses to delete it until another one is
+// (ErrPreferredPipeline).
 func (r *preferredAssistPipelineResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {
 }
 

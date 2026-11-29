@@ -3,12 +3,14 @@ package resources
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/toelke/terraform-provider-homeassistant/internal/client"
@@ -52,11 +54,19 @@ func (r *assistPipelineResource) Schema(_ context.Context, _ resource.SchemaRequ
 	optional := func(description string) schema.StringAttribute {
 		return schema.StringAttribute{Description: description, Optional: true}
 	}
+	// HA refuses an engine without its language, but only at apply ("Need language ..."): catch it
+	// at plan.
+	engine := func(description, language string) schema.StringAttribute {
+		a := optional(description + " Requires `" + language + "`.")
+		a.Validators = []validator.String{stringvalidator.AlsoRequires(path.MatchRoot(language))}
+		return a
+	}
 	resp.Schema = schema.Schema{
 		Description: "An Assist pipeline (Settings > Voice assistants): the conversation agent, " +
 			"speech-to-text, text-to-speech, and wake word that a voice assistant uses. Which pipeline is " +
 			"preferred is `homeassistant_preferred_assist_pipeline`. Home Assistant refuses to delete " +
-			"the preferred pipeline.",
+			"the preferred pipeline, and destroying `homeassistant_preferred_assist_pipeline` doesn't " +
+			"change which one that is: before destroying the preferred pipeline, make another one preferred.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Pipeline ID, assigned by Home Assistant. Import with this ID.",
@@ -83,10 +93,10 @@ func (r *assistPipelineResource) Schema(_ context.Context, _ resource.SchemaRequ
 					"handles every language.",
 				Required: true,
 			},
-			"stt_engine": optional("Speech-to-text engine, e.g. the `stt.` entity of a Wyoming " +
-				"faster-whisper server. Unset, the pipeline takes no speech."),
+			"stt_engine": engine("Speech-to-text engine, e.g. the `stt.` entity of a Wyoming "+
+				"faster-whisper server. Unset, the pipeline takes no speech.", "stt_language"),
 			"stt_language":     optional("Language for speech-to-text, e.g. `en`."),
-			"tts_engine":       optional("Text-to-speech engine, e.g. `tts.piper`. Unset, the pipeline doesn't speak."),
+			"tts_engine":       engine("Text-to-speech engine, e.g. `tts.piper`. Unset, the pipeline doesn't speak.", "tts_language"),
 			"tts_language":     optional("Language for text-to-speech, e.g. `en_US`."),
 			"tts_voice":        optional("Text-to-speech voice, e.g. `en_US-lessac-medium`."),
 			"wake_word_entity": optional("Wake word engine for streaming wake word detection in Home Assistant, e.g. a `wake_word.` entity. Satellites that detect their wake word on the device don't use it."),
