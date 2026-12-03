@@ -13,7 +13,8 @@ resource "homeassistant_energy_preferences" "this" {
       number_energy_price        = 0.32
       entity_energy_price_export = null
       number_energy_price_export = 0.08
-      cost_adjustment_day        = 0
+      # Home Assistant before 2026.12 requires `cost_adjustment_day`. 2026.12 drops it.
+      cost_adjustment_day = 0
     },
     {
       type                        = "solar"

@@ -334,8 +334,9 @@ release, so the typed resources do not name steps. They answer every form from o
 field values (see *Answering forms from fields*). Hue and Z-Wave JS are not planned.
 
 The schemas below come from each integration's `config_flow.py` in HA 2026.4 and were checked
-against 2026.5, 2026.9, 2026.10 and 2026.11. 2026.11 marks MQTT's password and client key fields
-as secret, which leaves the forms the provider answers as they were.
+against 2026.5, 2026.9, 2026.10, 2026.11 and 2026.12. 2026.11 marks MQTT's password and client
+key fields as secret, which leaves the forms the provider answers as they were. 2026.12 leaves
+ESPHome's flows as they were and adds fields to MQTT's broker form (see below).
 
 Common to both:
 
@@ -490,6 +491,10 @@ The `broker` form differs across the window:
   and that differs from HA's default. It then answers each new form until HA accepts it.
 - **2026.9:** a single form. `protocol` moves next to `broker`, and the other fields sit in the
   section `other_settings`, where `set_ca_cert` and `set_client_cert` are required.
+- **2026.12:** `other_settings` gains the optional fields `certificate_file`, `client_cert_file`
+  and `client_key_file`, absolute paths on the HA host that take the place of an upload. The
+  resource does not offer them and uploads its certificates as before. As it leaves the fields
+  out, a reconfigure through the provider drops paths that were set in the HA UI.
 
 Field answering handles both. The reconfigure flow shows the same form, pre-filled from the entry,
 and ends with the abort `reconfigure_successful`.

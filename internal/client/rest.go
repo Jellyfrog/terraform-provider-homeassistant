@@ -11,8 +11,14 @@ import (
 	"strings"
 )
 
-// maxErrorBody bounds how much of an error response ends up in a diagnostic.
-const maxErrorBody = 512
+const (
+	// maxErrorBody bounds how much of an error response without a message ends up in a diagnostic.
+	maxErrorBody = 512
+	// maxErrorRead bounds how much of an error response is read to find its message. Since HA
+	// 2026.12, the automation and script views add a list of all validation errors to the body,
+	// which makes it longer than maxErrorBody.
+	maxErrorRead = 64 << 10
+)
 
 // Get sends `GET /api/<path>` and decodes the JSON response into out.
 func (c *RESTClient) Get(ctx context.Context, path string, out any) error {
@@ -133,7 +139,7 @@ func statusError(resp *http.Response) error {
 	case resp.StatusCode == http.StatusNotFound:
 		return ErrNotFound
 	}
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorRead))
 	// HA's views answer errors with `{"message": "..."}`; the message alone reads better.
 	var msg struct {
 		Message string `json:"message"`
@@ -141,5 +147,5 @@ func statusError(resp *http.Response) error {
 	if json.Unmarshal(b, &msg) == nil && msg.Message != "" {
 		return &HTTPError{StatusCode: resp.StatusCode, Body: msg.Message}
 	}
-	return &HTTPError{StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(b))}
+	return &HTTPError{StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(b[:min(len(b), maxErrorBody)]))}
 }
