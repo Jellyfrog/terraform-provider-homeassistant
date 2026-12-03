@@ -116,6 +116,12 @@ resource "homeassistant_entity_settings" "ceiling" {
 | `hidden` | bool → `hidden_by: "user"`, or `null` if it was `"user"` | `null` if `true` |
 | `disabled` | bool → `disabled_by: "user"`, or `null` if it was `"user"` | `null` if `true` |
 
+Since HA 2026.12, HA rejects an `area_id` or a label that does not exist (`invalid_info`: "Area
+'x' not found.", "Labels not found: …"), for entities and for devices. Before, it stored the ID as
+given. HA checks only an `area_id` that changes and labels that are added, so a label that was
+deleted elsewhere can stay in the list. A config that refers to the resources
+(`homeassistant_area.x.id`) is created in the right order and never meets the error.
+
 Since HA 2026.11, HA shows the device name in front of a `name` set here, as it always did for
 the integration's name, unless the entity has an area of its own. Upgrading HA to 2026.11 strips
 the device name from the front of stored names when the entity has no area of its own (entity

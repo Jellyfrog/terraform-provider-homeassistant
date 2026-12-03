@@ -117,6 +117,46 @@ func TestRESTHTTPErrorUsesHAMessage(t *testing.T) {
 	}
 }
 
+// HA 2026.12 answers a rejected automation or script with the message and a list of all errors.
+// The body is longer than maxErrorBody, and the message is still found.
+func TestRESTHTTPErrorUsesHAMessageOfLongBody(t *testing.T) {
+	one := `{"message":"extra keys not allowed","path":["triggers",0,"nope"],"code":"extra_keys_not_allowed",` +
+		`"translation_key":null,"translation_domain":null,"translation_placeholders":null}`
+	body := `{"message": "Message malformed: extra keys not allowed @ data['triggers'][0]['nope']", "errors": [` +
+		strings.Repeat(one+",", 9) + one + `]}`
+	if len(body) <= maxErrorBody {
+		t.Fatalf("body has %d bytes, want more than %d", len(body), maxErrorBody)
+	}
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(body))
+	})
+	err := c.Get(t.Context(), "config", nil)
+	var httpErr *HTTPError
+	if !errors.As(err, &httpErr) {
+		t.Fatalf("err = %v, want *HTTPError", err)
+	}
+	if want := "Message malformed: extra keys not allowed @ data['triggers'][0]['nope']"; httpErr.Body != want {
+		t.Errorf("Body = %q, want %q", httpErr.Body, want)
+	}
+}
+
+// A long body without a message is cut to maxErrorBody.
+func TestRESTHTTPErrorCutsLongBody(t *testing.T) {
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(strings.Repeat("x", 4*maxErrorBody)))
+	})
+	err := c.Get(t.Context(), "config", nil)
+	var httpErr *HTTPError
+	if !errors.As(err, &httpErr) {
+		t.Fatalf("err = %v, want *HTTPError", err)
+	}
+	if len(httpErr.Body) != maxErrorBody {
+		t.Errorf("Body has %d bytes, want %d", len(httpErr.Body), maxErrorBody)
+	}
+}
+
 func TestRESTConnectionFailureIsUnreachable(t *testing.T) {
 	// Grab a free port, then close it, so nothing listens there.
 	l, err := net.Listen("tcp", "127.0.0.1:0")

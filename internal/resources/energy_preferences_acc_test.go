@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -33,14 +34,18 @@ func checkEnergyPrefs(t *testing.T, want string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		eq, err := dyntype.SemanticallyEqualJSON(got, []byte(want))
-		if err != nil {
-			return err
+		// HA 2026.12 drops `cost_adjustment_day` from a grid source on save; before, it requires
+		// the key. The configuration writes it, and either answer is right.
+		for _, w := range []string{want, strings.ReplaceAll(want, `,"cost_adjustment_day":0`, "")} {
+			eq, err := dyntype.SemanticallyEqualJSON(got, []byte(w))
+			if err != nil {
+				return err
+			}
+			if eq {
+				return nil
+			}
 		}
-		if !eq {
-			return fmt.Errorf("energy preferences = %s, want %s", got, want)
-		}
-		return nil
+		return fmt.Errorf("energy preferences = %s, want %s", got, want)
 	}
 }
 
@@ -152,6 +157,8 @@ func TestAccEnergyPreferences(t *testing.T) {
 				ImportState:       true,
 				ImportStateId:     "energy_preferences",
 				ImportStateVerify: true,
+				// HA 2026.12 does not store `cost_adjustment_day`, so an import does not have it.
+				ImportStateVerifyIgnore: []string{"energy_sources.0.%", "energy_sources.0.cost_adjustment_day"},
 			},
 			{
 				// Edited in the HA UI: shows as drift, and the apply puts it back.

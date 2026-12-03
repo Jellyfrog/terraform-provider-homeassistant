@@ -6,6 +6,21 @@ Breaking changes are marked **Breaking** (ADR-0018, ADR-0019).
 
 ## Unreleased
 
+- Supports Home Assistant 2026.7 to 2026.12, the six most recent releases (ADR-0003). CI tests
+  2026.7.4 and 2026.12.0.
+- Home Assistant 2026.12 removes `cost_adjustment_day` from the grid sources of the Energy
+  dashboard. A `homeassistant_energy_preferences` that writes the key plans a change once after
+  the Home Assistant upgrade. Apply it, or remove the key from the configuration. Home Assistant
+  before 2026.12 still requires the key.
+- Home Assistant 2026.12 adds gas devices (`device_consumption_gas`) to the Energy dashboard.
+  `homeassistant_energy_preferences` does not manage them yet and leaves them as they are.
+- Home Assistant 2026.12 rejects an `area_id` or a label that does not exist on
+  `homeassistant_entity_settings` and `homeassistant_device_settings`. Before, it stored the ID.
+  Refer to the area or label resource (`homeassistant_area.kitchen.id`) instead of writing the ID.
+- Fixed: a rejected `homeassistant_automation` or `homeassistant_script` shows Home Assistant's
+  message again. Home Assistant 2026.12 answers with a longer body, of which the provider showed
+  the first 512 bytes as raw JSON.
+
 ## 1.1.0
 
 Supports Home Assistant 2026.6 to 2026.11. No breaking changes: state from 1.0.0 upgrades without
