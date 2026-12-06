@@ -9,7 +9,9 @@ scenes, helpers, dashboards, and integrations.
 - **Registries:** floors, areas, and labels (`homeassistant_floor`, `homeassistant_area`,
   `homeassistant_label`).
 - **Entities and devices an integration owns:** name, icon, area, labels, hidden and disabled,
-  managed field by field (`homeassistant_entity_settings`, `homeassistant_device_settings`).
+  managed field by field (`homeassistant_entity_settings`, `homeassistant_device_settings`), and
+  single labels that leave the others alone (`homeassistant_entity_label`,
+  `homeassistant_device_label`).
 - **Automations, scripts and scenes** (`homeassistant_automation`, `homeassistant_script`,
   `homeassistant_scene`), taking their config as an object, e.g. from `yamldecode(file(...))`.
 - **Helpers:** `input_boolean`, `input_number`, `input_text`, `input_select`, `input_datetime`,

@@ -6,6 +6,10 @@ Breaking changes are marked **Breaking** (ADR-0018, ADR-0019).
 
 ## Unreleased
 
+- New resources `homeassistant_device_label` and `homeassistant_entity_label`: one label on a
+  device or entity, leaving its other labels alone, so labels set in the UI stay.
+  `labels` on the settings resources remains the complete list. Don't use both for one device or
+  entity.
 - Supports Home Assistant 2026.7 to 2026.12, the six most recent releases (ADR-0003). CI tests
   2026.7.4 and 2026.12.0.
 - Home Assistant 2026.12 removes `cost_adjustment_day` from the grid sources of the Energy

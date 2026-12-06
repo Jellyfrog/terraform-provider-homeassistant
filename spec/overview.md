@@ -93,6 +93,8 @@ Which operation uses which transport:
 | `homeassistant_label` | generated | [registries.md](registries.md) |
 | `homeassistant_entity_settings` | registry `id` (ADR-0025) | [registries.md](registries.md) |
 | `homeassistant_device_settings` | `device_id` | [registries.md](registries.md) |
+| `homeassistant_entity_label` | registry `id` (ADR-0025) | [registries.md](registries.md) |
+| `homeassistant_device_label` | none | [registries.md](registries.md) |
 | `homeassistant_automation` | user-chosen | [automations.md](automations.md) |
 | `homeassistant_script` | user-chosen | [automations.md](automations.md) |
 | `homeassistant_scene` | user-chosen | [automations.md](automations.md) |
@@ -116,7 +118,8 @@ See [functions.md](functions.md).
 
 **IDs.** A resource's import ID is its `id` attribute, except for the settings resources:
 `homeassistant_device_settings` is imported by `device_id`, and
-`homeassistant_entity_settings` by `entity_id`, not by its registry `id` (ADR-0025). Schema
+`homeassistant_entity_settings` by `entity_id`, not by its registry `id` (ADR-0025). The label
+resources are imported by `<device_id>/<label_id>` and `<entity_id>/<label_id>`. Schema
 descriptions state the format.
 Generated IDs follow ADR-0009 (collision check, optional `id` via create-then-rename).
 User-chosen IDs follow ADR-0008 (`^[a-z0-9_]+$`, change forces replacement); create fails if
