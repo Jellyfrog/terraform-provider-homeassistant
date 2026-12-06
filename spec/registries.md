@@ -231,7 +231,10 @@ its entities too.
   `homeassistant_devices`, a filter set to `""` matches only that value, so it matches no entry.
   `entities` is a list of objects with `id` (the registry ID, ADR-0025),
   `entity_id`, `unique_id`, `platform`, `device_id`, `entity_category`, `disabled_by` and
-  `hidden_by` (each null when unset), sorted by `entity_id`. Unlike `homeassistant_entities`,
+  `hidden_by` (each null when unset), sorted by `entity_id`. HA keeps whatever hashable
+  `unique_id` an integration reported: a number reads as its decimal text, and any other value
+  that is not a string (a bool, or a tuple, stored as a JSON list) as its compact JSON text, so one
+  odd entry doesn't fail the whole list. Unlike `homeassistant_entities`,
   which reads `/api/states`, it includes disabled entities and has no state or attributes.
   `original_device_class` is not in the list (only `config/entity_registry/get` has it), so it is
   not offered; filter on the device class with `homeassistant_entities`. With `device_id` and

@@ -1,7 +1,9 @@
 package client
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -21,12 +23,41 @@ type EntityEntry struct {
 	Platform     string   `json:"platform"`
 	DeviceID     *string  `json:"device_id"`
 	OriginalName *string  `json:"original_name"`
-	// UniqueID is a RegistryString: HA keeps the number of an integration that reported one, and
-	// a plain string would fail the decoding of the whole registry list. It is a pointer so that a
-	// null, which no current HA writes but older registries may hold, only affects its own entry.
-	UniqueID *RegistryString `json:"unique_id"`
+	// UniqueID is a pointer so that a null, which no current HA writes but older registries may
+	// hold, only affects its own entry.
+	UniqueID *UniqueID `json:"unique_id"`
 	// EntityCategory is `config` or `diagnostic`, or nil for a primary entity.
 	EntityCategory *string `json:"entity_category"`
+}
+
+// UniqueID is the ID an integration gave an entity. HA keeps whatever hashable value the
+// integration reported: a string, sometimes a number, rarely a bool or a tuple (a JSON list). A
+// string or a number decodes as a RegistryString; any other value keeps its JSON text, so that one
+// odd entry doesn't fail the decoding of the whole registry list, nor every read of its entry.
+type UniqueID string
+
+// UnmarshalJSON accepts any JSON value.
+func (u *UniqueID) UnmarshalJSON(data []byte) error {
+	var s RegistryString
+	if err := s.UnmarshalJSON(data); err == nil {
+		*u = UniqueID(s)
+		return nil
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, data); err != nil {
+		return err
+	}
+	*u = UniqueID(compact.String())
+	return nil
+}
+
+// StringPointer returns the value as a *string: nil for nil.
+func (u *UniqueID) StringPointer() *string {
+	if u == nil {
+		return nil
+	}
+	value := string(*u)
+	return &value
 }
 
 // EntityRegistry is the entity registry (`config/entity_registry/*`). Integrations create and
