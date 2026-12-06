@@ -88,7 +88,8 @@ func (r *deviceSettingsResource) Schema(ctx context.Context, _ resource.SchemaRe
 			},
 			"labels": schema.SetAttribute{
 				Description: "IDs of the labels on the device. When set, this is the complete " +
-					"list: labels added elsewhere are removed.",
+					"list: labels added elsewhere are removed. To add single labels and keep the " +
+					"others, use `homeassistant_device_label` instead.",
 				ElementType: types.StringType,
 				Optional:    true,
 			},
@@ -187,10 +188,11 @@ func (m *deviceSettingsModel) computedFrom(ctx context.Context, d client.Device)
 	return diags
 }
 
-// awaitDevice polls the registry until deviceID is in it, for at most timeout.
-func (r *deviceSettingsResource) awaitDevice(ctx context.Context, deviceID string, timeout time.Duration) (client.Device, error) {
+// awaitDeviceEntry polls the device registry until deviceID is in it, for at most timeout. The
+// settings and label resources wait for their device this way.
+func awaitDeviceEntry(ctx context.Context, devices client.Registry[client.Device], deviceID string, timeout time.Duration) (client.Device, error) {
 	return awaitRegistry(ctx, timeout, func(ctx context.Context) (client.Device, bool, error) {
-		return r.devices.Get(ctx, deviceID)
+		return devices.Get(ctx, deviceID)
 	}, fmt.Errorf("device %s did not appear in the device registry within %s.\n\n"+
 		"Check that the device ID is correct and that the integration providing it is set up. "+
 		"If the integration needs longer, raise `timeouts.create`", deviceID, timeout))
@@ -209,7 +211,7 @@ func (r *deviceSettingsResource) Create(ctx context.Context, req resource.Create
 	}
 
 	deviceID := plan.DeviceID.ValueString()
-	device, err := r.awaitDevice(ctx, deviceID, timeout)
+	device, err := awaitDeviceEntry(ctx, r.devices, deviceID, timeout)
 	if err != nil {
 		resp.Diagnostics.AddError("Waiting for device", client.ErrorDetail(err))
 		return
