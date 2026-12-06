@@ -21,9 +21,8 @@ Breaking changes are marked **Breaking** (ADR-0018, ADR-0019).
   message again. Home Assistant 2026.12 answers with a longer body, of which the provider showed
   the first 512 bytes as raw JSON.
 - New resource `homeassistant_user`: a user (`name`, `group`, `is_active`, `local_only`) with an
-  optional login: `username`, and either a sensitive `password` kept in state or, with
-  OpenTofu/Terraform 1.11 or later, a write-only `password_wo` with `password_wo_version`, which
-  never reaches the state. Changing the username or password of an existing user needs the
+  optional login: `username` and a sensitive `password`, which is kept in state; the plan warns
+  about an empty one. Changing the username or password of an existing user needs the
   owner's token; the plan warns when the provider's token is not the owner's. Import by ID or
   username; the owner, system-generated users, and users with more than one login cannot be
   managed (#93).

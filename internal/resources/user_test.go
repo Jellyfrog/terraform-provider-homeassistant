@@ -137,13 +137,10 @@ func jane() userModel {
 	}
 }
 
-// userRequest returns the plan and config of a configuration m: the config holds m, and the plan
-// holds m without the write-only password_wo, as OpenTofu plans it.
+// userRequest returns the plan and config of a configuration m.
 func userRequest(t *testing.T, r *userResource, m userModel) (tfsdk.Plan, tfsdk.Config) {
 	t.Helper()
-	plan := m
-	plan.PasswordWO = types.StringNull()
-	return planOf(t, r, plan), tfsdk.Config(stateOf(t, r, m))
+	return planOf(t, r, m), tfsdk.Config(stateOf(t, r, m))
 }
 
 func createUser(t *testing.T, f *fakeUsers, m userModel) (userModel, resource.CreateResponse) {
@@ -433,7 +430,6 @@ func TestUserModifyPlanWarnsWithoutOwnerToken(t *testing.T) {
 	}{
 		{"rename", renamed, true, true},
 		{"password", repassed, true, true},
-		{"write-only password", withWO(withLogin, "wo", 1), true, true},
 		{"rename as owner", renamed, false, false},
 		{"settings only", renamedName, true, false},
 	} {
@@ -535,69 +531,19 @@ func TestUserApplyNeedsPasswordForNewLogin(t *testing.T) {
 	}
 }
 
-// withWO returns m with its password as the write-only password_wo at the given version.
-func withWO(m userModel, password string, version int64) userModel {
-	m.Password = types.StringNull()
-	m.PasswordWO = types.StringValue(password)
-	m.PasswordWOVersion = types.Int64Value(version)
-	return m
-}
-
-func TestUserWriteOnlyPassword(t *testing.T) {
-	f := newFakeUsers()
-	created, resp := createUser(t, f, withWO(jane(), "wo-secret", 1))
+func TestUserModifyPlanWarnsOnEmptyPassword(t *testing.T) {
+	m := jane()
+	m.Password = types.StringValue("")
+	resp := modifyUserPlan(t, nil, m)
 	checkDiags(t, resp.Diagnostics, "")
-	if f.passwords["jane"] != "wo-secret" {
-		t.Fatalf("passwords = %v, want the write-only one", f.passwords)
+	if w := resp.Diagnostics.Warnings(); len(w) != 1 || w[0].Summary() != "Empty password" {
+		t.Errorf("warnings = %v, want one about the empty password", w)
 	}
-	if !created.Password.IsNull() || !created.PasswordWO.IsNull() || created.PasswordWOVersion.ValueInt64() != 1 {
-		t.Errorf("state = %+v, want no password and version 1", created)
+	// An unknown password, e.g. from another resource, is checked once it is known.
+	m.Password = types.StringUnknown()
+	if w := modifyUserPlan(t, nil, m).Diagnostics.Warnings(); len(w) != 0 {
+		t.Errorf("warnings = %v, want none", w)
 	}
-
-	// Read keeps the version, and the write-only password stays out of the state.
-	got, rresp := readUser(t, f, created)
-	checkDiags(t, rresp.Diagnostics, "")
-	if got != created {
-		t.Errorf("read = %+v, want %+v", got, created)
-	}
-
-	for _, tc := range []struct {
-		name     string
-		m        userModel
-		wantCall bool
-		wantPass string
-	}{
-		// A new value without a new version is not seen: the provider cannot compare it.
-		{"same version", withWO(jane(), "wo-other", 1), false, "wo-secret"},
-		{"new version", withWO(jane(), "wo-new", 2), true, "wo-new"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f.calls = nil
-			tc.m.ID = created.ID
-			_, uresp := updateUser(t, f, created, tc.m)
-			checkDiags(t, uresp.Diagnostics, "")
-			called := slices.Contains(f.calls, "config/auth_provider/homeassistant/admin_change_password")
-			if called != tc.wantCall || f.passwords["jane"] != tc.wantPass {
-				t.Errorf("change_password called = %v, passwords = %v", called, f.passwords)
-			}
-		})
-	}
-}
-
-func TestUserSwitchToWriteOnlyPassword(t *testing.T) {
-	f := newFakeUsers()
-	created, _ := createUser(t, f, jane())
-	m := withWO(jane(), "wo-secret", 1)
-	m.ID = created.ID
-	got, resp := updateUser(t, f, created, m)
-	checkDiags(t, resp.Diagnostics, "")
-	if f.passwords["jane"] != "wo-secret" || !got.Password.IsNull() {
-		t.Errorf("passwords = %v, state password = %v; want the write-only one set and none in state", f.passwords, got.Password)
-	}
-}
-
-func TestUserModifyPlanAcceptsWriteOnlyPassword(t *testing.T) {
-	checkDiags(t, modifyUserPlan(t, nil, withWO(jane(), "wo-secret", 1)).Diagnostics, "")
 }
 
 func TestUserCreateUndoneWhenCancelled(t *testing.T) {

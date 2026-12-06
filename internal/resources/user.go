@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -40,25 +39,13 @@ type userResource struct {
 }
 
 type userModel struct {
-	ID       types.String `tfsdk:"id"`
-	Name     types.String `tfsdk:"name"`
-	Username types.String `tfsdk:"username"`
-	Password types.String `tfsdk:"password"`
-	// PasswordWO is write-only: it is null in plan and state, and set only in the config.
-	PasswordWO        types.String `tfsdk:"password_wo"`
-	PasswordWOVersion types.Int64  `tfsdk:"password_wo_version"`
-	Group             types.String `tfsdk:"group"`
-	IsActive          types.Bool   `tfsdk:"is_active"`
-	LocalOnly         types.Bool   `tfsdk:"local_only"`
-}
-
-// password returns the password that creates a login: `password`, or the write-only
-// `password_wo` from the config. It is null if neither is set.
-func (m userModel) password(config userModel) types.String {
-	if !m.Password.IsNull() {
-		return m.Password
-	}
-	return config.PasswordWO
+	ID        types.String `tfsdk:"id"`
+	Name      types.String `tfsdk:"name"`
+	Username  types.String `tfsdk:"username"`
+	Password  types.String `tfsdk:"password"`
+	Group     types.String `tfsdk:"group"`
+	IsActive  types.Bool   `tfsdk:"is_active"`
+	LocalOnly types.Bool   `tfsdk:"local_only"`
 }
 
 // userGroups maps the `group` attribute to Home Assistant's system groups.
@@ -111,7 +98,7 @@ func (r *userResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					"end, unless it is the username of an imported login, which may keep it. Without it, the user " +
 					"has no password login. Removing it from the configuration " +
 					"deletes the login; the plan warns about it. Changing it renames the login in place and " +
-					"needs the owner's token. Creating a login needs `password` or `password_wo`.",
+					"needs the owner's token. Creating a login needs `password`.",
 				Optional: true,
 				// The plan checks the format: an imported login may keep a username that older Home
 				// Assistant versions stored unchanged, e.g. "Jane".
@@ -120,37 +107,13 @@ func (r *userResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"password": schema.StringAttribute{
 				Description: "Password to log in with. It is kept in the state, so protect the state. Home " +
 					"Assistant cannot report the password, so a change made outside OpenTofu is not detected. " +
-					"Creating a login needs it or `password_wo`. Without either, the provider leaves the password " +
-					"of an existing login as it is, e.g. after an import. Changing the password of an existing " +
-					"login needs the owner's token. Needs `username`. To keep the password out of the state, use " +
-					"`password_wo` instead.",
-				Optional:  true,
-				Sensitive: true,
-				Validators: []validator.String{
-					stringvalidator.AlsoRequires(path.MatchRoot("username")),
-					stringvalidator.ConflictsWith(path.MatchRoot("password_wo")),
-				},
-			},
-			"password_wo": schema.StringAttribute{
-				Description: "Password to log in with, as a write-only attribute: OpenTofu passes it to the " +
-					"provider but never stores it in the plan or state. Needs OpenTofu or Terraform 1.11 or " +
-					"later; with older versions, use `password`. Because the provider cannot see a change of a " +
-					"write-only value, it sets the password when the login is created and whenever " +
-					"`password_wo_version` changes. Changing the password of an existing login needs the " +
-					"owner's token. Needs `username` and `password_wo_version`.",
-				Optional:  true,
-				Sensitive: true,
-				WriteOnly: true,
-				Validators: []validator.String{
-					stringvalidator.AlsoRequires(path.MatchRoot("username"), path.MatchRoot("password_wo_version")),
-				},
-			},
-			"password_wo_version": schema.Int64Attribute{
-				Description: "Any number that changes when `password_wo` changes, e.g. `1`, then `2`. Changing it " +
-					"sets the password from `password_wo`, and so does switching from `password` to `password_wo`. " +
-					"Needs `password_wo`.",
+					"Creating a login needs it. Without it, the provider leaves the password of an existing " +
+					"login as it is, e.g. after an import. Changing the password of an existing login needs " +
+					"the owner's token. Needs `username`. An empty password is allowed, but the plan warns " +
+					"about it.",
 				Optional:   true,
-				Validators: []validator.Int64{int64validator.AlsoRequires(path.MatchRoot("password_wo"))},
+				Sensitive:  true,
+				Validators: []validator.String{stringvalidator.AlsoRequires(path.MatchRoot("username"))},
 			},
 			"group": schema.StringAttribute{
 				Description: "What the user may do: `admin`, `user` (the default), or `read-only`.",
@@ -198,14 +161,13 @@ func (m userModel) fields() map[string]any {
 }
 
 // missingPassword adds an error to diags if creating the login username has no password, which
-// Home Assistant would otherwise accept as an empty one, and returns whether it did. password is
-// the result of userModel.password.
+// Home Assistant would otherwise accept as an empty one, and returns whether it did.
 func missingPassword(username, password types.String, diags *diag.Diagnostics) bool {
 	if username.IsNull() || !password.IsNull() {
 		return false
 	}
 	diags.AddAttributeError(path.Root("password"), "Missing password",
-		fmt.Sprintf("Creating the login %q needs a password. Set `password` or `password_wo`.", username.ValueString()))
+		fmt.Sprintf("Creating the login %q needs a password. Set `password`.", username.ValueString()))
 	return true
 }
 
@@ -221,12 +183,10 @@ func ownerHint(err error) string {
 }
 
 func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan, config userModel
+	var plan userModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	password := plan.password(config)
 	// The plan checks this too, but not while username is unknown.
-	if resp.Diagnostics.HasError() || missingPassword(plan.Username, password, &resp.Diagnostics) {
+	if resp.Diagnostics.HasError() || missingPassword(plan.Username, plan.Password, &resp.Diagnostics) {
 		return
 	}
 
@@ -254,7 +214,7 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 		}
 	}
 	if !plan.Username.IsNull() {
-		if err := r.users.CreateCredentials(ctx, u.ID, plan.Username.ValueString(), password.ValueString()); err != nil {
+		if err := r.users.CreateCredentials(ctx, u.ID, plan.Username.ValueString(), plan.Password.ValueString()); err != nil {
 			undo("Creating login", client.ErrorDetail(err))
 			return
 		}
@@ -270,16 +230,15 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 }
 
 // ModifyPlan rejects creating a login without a password, which Home Assistant needs, and a new
-// username that Home Assistant would not store unchanged. It warns when the plan deletes a login,
-// and when it changes the username or password of a login with a token that is not the owner's.
+// username that Home Assistant would not store unchanged. It warns about an empty password, when
+// the plan deletes a login, and when it changes the username or password of a login with a token
+// that is not the owner's.
 func (r *userResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
 		return
 	}
-	var plan, config userModel
+	var plan, state userModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	var state userModel
 	if !req.State.Raw.IsNull() {
 		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	}
@@ -293,16 +252,21 @@ func (r *userResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 			fmt.Sprintf("The username must be lowercase, without spaces at the start or end, got: %q. Home "+
 				"Assistant would store it as %q.", name.ValueString(), normalUsername(name.ValueString())))
 	}
+	if pw := plan.Password; !pw.IsUnknown() && !pw.IsNull() && pw.ValueString() == "" {
+		resp.Diagnostics.AddAttributeWarning(path.Root("password"), "Empty password",
+			"`password` is empty, so anyone who knows the username can log in with an empty password. Set a "+
+				"password, or remove `username` and `password` to give the user no password login.")
+	}
 	hasLogin := !state.Username.IsNull()
 	switch {
 	case !hasLogin && !plan.Username.IsUnknown():
-		missingPassword(plan.Username, plan.password(config), &resp.Diagnostics)
+		missingPassword(plan.Username, plan.Password, &resp.Diagnostics)
 	case hasLogin && plan.Username.IsNull():
 		resp.Diagnostics.AddAttributeWarning(path.Root("username"), "Login will be deleted",
 			fmt.Sprintf("`username` is not set, so applying deletes the login %q of user %s, and it can no "+
 				"longer log in with a password. Set `username = %q` to keep it.",
 				state.Username.ValueString(), state.ID.ValueString(), state.Username.ValueString()))
-	case hasLogin && (!plan.Username.Equal(state.Username) || passwordChanged(plan, state, config)):
+	case hasLogin && (!plan.Username.Equal(state.Username) || passwordChanged(plan, state)):
 		r.warnUnlessOwner(ctx, state.ID.ValueString(), &resp.Diagnostics)
 	}
 }
@@ -379,15 +343,13 @@ func (r *userResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, userModel{
-		ID:                types.StringValue(u.ID),
-		Name:              types.StringValue(u.Name),
-		Username:          types.StringPointerValue(u.Username),
-		Password:          passwordFor(u.Username, state),
-		PasswordWO:        types.StringNull(),
-		PasswordWOVersion: state.PasswordWOVersion,
-		Group:             types.StringValue(group),
-		IsActive:          types.BoolValue(u.IsActive),
-		LocalOnly:         types.BoolValue(u.LocalOnly),
+		ID:        types.StringValue(u.ID),
+		Name:      types.StringValue(u.Name),
+		Username:  types.StringPointerValue(u.Username),
+		Password:  passwordFor(u.Username, state),
+		Group:     types.StringValue(group),
+		IsActive:  types.BoolValue(u.IsActive),
+		LocalOnly: types.BoolValue(u.LocalOnly),
 	})...)
 }
 
@@ -401,15 +363,14 @@ func passwordFor(username *string, state userModel) types.String {
 }
 
 func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state, config userModel
+	var plan, state userModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	id := state.ID.ValueString()
-	password := plan.password(config)
+	password := plan.Password
 
 	fields := plan.fields()
 	fields["is_active"] = plan.IsActive.ValueBool()
@@ -451,7 +412,7 @@ func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, r
 			saved.Username = newName
 			resp.Diagnostics.Append(resp.State.Set(ctx, saved)...)
 		}
-		if passwordChanged(plan, state, config) {
+		if passwordChanged(plan, state) {
 			if err := r.users.ChangePassword(ctx, id, password.ValueString()); err != nil {
 				resp.Diagnostics.AddAttributeError(path.Root("password"), "Changing password", ownerHint(err))
 				return
@@ -486,14 +447,10 @@ func loginName(username *string) string {
 	return fmt.Sprintf("%q", *username)
 }
 
-// passwordChanged reports whether an update sets the password of an existing login: `password`
-// differs from the state, or `password_wo` is set and `password_wo_version` changed. Neither set
-// leaves the password as it is.
-func passwordChanged(plan, state, config userModel) bool {
-	if !plan.Password.IsNull() {
-		return !state.Password.Equal(plan.Password)
-	}
-	return !config.PasswordWO.IsNull() && !state.PasswordWOVersion.Equal(plan.PasswordWOVersion)
+// passwordChanged reports whether an update sets the password of an existing login: `password` is
+// set and differs from the state. Leaving it unset leaves the password as it is.
+func passwordChanged(plan, state userModel) bool {
+	return !plan.Password.IsNull() && !state.Password.Equal(plan.Password)
 }
 
 func (r *userResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

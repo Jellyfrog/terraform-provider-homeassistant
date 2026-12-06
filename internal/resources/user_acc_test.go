@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 
 	"github.com/toelke/terraform-provider-homeassistant/internal/acctest"
 	"github.com/toelke/terraform-provider-homeassistant/internal/client"
@@ -208,77 +207,6 @@ func TestAccUser_ImportOwnerFails(t *testing.T) {
 				ImportState:   true,
 				ImportStateId: "acctest", // the owner that onboarding creates
 				ExpectError:   regexp.MustCompile(`User is the owner`),
-			},
-		},
-	})
-}
-
-func TestAccUser_WriteOnlyPassword(t *testing.T) {
-	const addr = "homeassistant_user.test"
-	config := func(password string, version int) string {
-		return userConfig(fmt.Sprintf(`
-  name                = "Acc WO User"
-  username            = "acc-wo-user"
-  password_wo         = %q
-  password_wo_version = %d
-`, password, version))
-	}
-	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acctest.PreCheck(t) },
-		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
-		// Write-only attributes need OpenTofu or Terraform 1.11.
-		TerraformVersionChecks: []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_11_0)},
-		CheckDestroy: func(*terraform.State) error {
-			if _, ok := userByName(t, "Acc WO User"); ok {
-				t.Error(`user "Acc WO User" still exists`)
-			}
-			return nil
-		},
-		Steps: []resource.TestStep{
-			{
-				// Without a version, a later change of password_wo would never be applied.
-				Config: userConfig(`
-  name        = "Acc WO User"
-  username    = "acc-wo-user"
-  password_wo = "acc-wo-password-1"
-`),
-				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`password_wo_version`),
-			},
-			{
-				Config: config("acc-wo-password-1", 1),
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckNoResourceAttr(addr, "password"),
-					resource.TestCheckNoResourceAttr(addr, "password_wo"),
-					resource.TestCheckResourceAttr(addr, "password_wo_version", "1"),
-					checkLogIn(t, "acc-wo-user", "acc-wo-password-1", true),
-				),
-			},
-			{
-				// A new password with the same version is not applied: the provider cannot see it.
-				Config: config("acc-wo-password-2", 1),
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-				},
-				Check: checkLogIn(t, "acc-wo-user", "acc-wo-password-1", true),
-			},
-			{
-				// A new version sets it.
-				Config: config("acc-wo-password-2", 2),
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
-				},
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(addr, "password_wo_version", "2"),
-					checkLogIn(t, "acc-wo-user", "acc-wo-password-2", true),
-					checkLogIn(t, "acc-wo-user", "acc-wo-password-1", false),
-				),
-			},
-			{
-				ResourceName:            addr,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"password_wo_version"},
 			},
 		},
 	})
