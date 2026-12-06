@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -442,6 +443,10 @@ func TestUserModifyPlanWarnsWithoutOwnerToken(t *testing.T) {
 			if got := len(w) == 1 && strings.Contains(w[0].Detail(), "token of the owner"); got != tc.want || len(w) > 1 {
 				t.Errorf("warnings = %v, want one about the owner's token: %v", w, tc.want)
 			}
+			// The warning points at the attribute that changes.
+			if wp, ok := firstWithPath(w); tc.name == "password" && (!ok || !wp.Path().Equal(path.Root("password"))) {
+				t.Errorf("warning path = %v, want password", w)
+			}
 		})
 	}
 }
@@ -595,4 +600,14 @@ func TestUserUpdateRejectsLoginChangedOutside(t *testing.T) {
 			t.Error("a login was deleted")
 		}
 	})
+}
+
+// firstWithPath returns the first diagnostic in diags that names an attribute.
+func firstWithPath(diags diag.Diagnostics) (diag.DiagnosticWithPath, bool) {
+	for _, d := range diags {
+		if wp, ok := d.(diag.DiagnosticWithPath); ok {
+			return wp, true
+		}
+	}
+	return nil, false
 }

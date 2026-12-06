@@ -266,15 +266,17 @@ func (r *userResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 			fmt.Sprintf("`username` is not set, so applying deletes the login %q of user %s, and it can no "+
 				"longer log in with a password. Set `username = %q` to keep it.",
 				state.Username.ValueString(), state.ID.ValueString(), state.Username.ValueString()))
-	case hasLogin && (!plan.Username.Equal(state.Username) || passwordChanged(plan, state)):
-		r.warnUnlessOwner(ctx, state.ID.ValueString(), &resp.Diagnostics)
+	case hasLogin && !plan.Username.Equal(state.Username):
+		r.warnUnlessOwner(ctx, path.Root("username"), state.ID.ValueString(), &resp.Diagnostics)
+	case hasLogin && passwordChanged(plan, state):
+		r.warnUnlessOwner(ctx, path.Root("password"), state.ID.ValueString(), &resp.Diagnostics)
 	}
 }
 
-// warnUnlessOwner warns that changing the username or password of user id needs the owner's
-// token, unless the provider's token is the owner's. Without the warning, apply would update the
-// settings and then fail on the login, and so would every apply after it.
-func (r *userResource) warnUnlessOwner(ctx context.Context, id string, diags *diag.Diagnostics) {
+// warnUnlessOwner warns on attr that changing the username or password of user id needs the
+// owner's token, unless the provider's token is the owner's. Without the warning, apply would
+// update the settings and then fail on the login, and so would every apply after it.
+func (r *userResource) warnUnlessOwner(ctx context.Context, attr path.Path, id string, diags *diag.Diagnostics) {
 	token := "the provider's token may not be the owner's, so applying may fail at that step " +
 		"(the provider could not check its token yet)"
 	if r.users.Configured() {
@@ -286,10 +288,10 @@ func (r *userResource) warnUnlessOwner(ctx context.Context, id string, diags *di
 			token = "the provider's token is not the owner's, so applying will fail at that step"
 		default:
 			token = fmt.Sprintf("the provider's token may not be the owner's, so applying may fail at "+
-				"that step (checking the token failed: %s)", err)
+				"that step (checking the token failed: %s)", client.ErrorDetail(err))
 		}
 	}
-	diags.AddAttributeWarning(path.Root("username"), "Changing the login needs the owner's token",
+	diags.AddAttributeWarning(attr, "Changing the login needs the owner's token",
 		fmt.Sprintf("Applying changes the username or password of user %s. Home Assistant lets only its "+
 			"owner do that, and %s. Configure the provider with a token of the owner.", id, token))
 }

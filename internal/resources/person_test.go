@@ -145,3 +145,36 @@ func TestPersonImport(t *testing.T) {
 		t.Errorf("import: id %q, want jane", got.ValueString())
 	}
 }
+
+func TestPersonReadDuplicateTrackers(t *testing.T) {
+	f := &fakePersons{storage: []client.Person{{
+		ID: "jane", Name: "Jane", UserID: new("u1"),
+		DeviceTrackers: []string{"device_tracker.tablet", "device_tracker.phone", "device_tracker.tablet"},
+	}}}
+	r := personRes(f)
+	state := stateOf(t, r, janePerson("jane"))
+	resp := resource.ReadResponse{State: state}
+	r.Read(t.Context(), resource.ReadRequest{State: state}, &resp)
+	checkDiags(t, resp.Diagnostics, "")
+	var got personModel
+	resp.State.Get(t.Context(), &got)
+	if !reflect.DeepEqual(got, janePerson("jane")) {
+		t.Errorf("read = %+v", got)
+	}
+}
+
+func TestDeviceTrackerEntityID(t *testing.T) {
+	for id, want := range map[string]bool{
+		"device_tracker.phone":       true,
+		"device_tracker.jane_phone2": true,
+		"device_tracker._phone":      false,
+		"device_tracker.phone_":      false,
+		"device_tracker.jane__phone": false,
+		"device_tracker.Phone":       false,
+		"light.phone":                false,
+	} {
+		if got := deviceTrackerEntityID.MatchString(id); got != want {
+			t.Errorf("deviceTrackerEntityID(%q) = %v, want %v", id, got, want)
+		}
+	}
+}

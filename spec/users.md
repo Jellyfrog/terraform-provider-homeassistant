@@ -86,7 +86,8 @@ Commands: `person/list|create|update|delete` (key `person_id`). `person/list` re
   update leaves it out, and keeps `user_id` and `picture`, so unset ones are sent as `null`. This
   holds for the rename of create-then-rename too. Trackers are sent sorted.
 - **Read:** list and find by ID in `storage`. An ID in `config` (YAML) is an error, not a
-  removal. Missing → remove from state.
+  removal. Missing → remove from state. A tracker that HA lists twice (another client can store
+  it so) appears once in `device_trackers`.
 - **Import:** by ID. A person defined in YAML cannot be imported.
 - **Drift that HA makes:** deleting a user clears `user_id` of its person, and deleting a
   `device_tracker` entity removes it from every person.

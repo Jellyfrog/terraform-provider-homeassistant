@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -40,7 +41,7 @@ func canLogIn(t *testing.T, username, password string) bool {
 	clientID := base + "/" // as onboarding uses
 	post := func(path string, body any) map[string]any {
 		b, _ := json.Marshal(body)
-		resp, err := http.Post(base+path, "application/json", bytes.NewReader(b))
+		resp, err := (&http.Client{Timeout: 30 * time.Second}).Post(base+path, "application/json", bytes.NewReader(b))
 		if err != nil {
 			t.Fatal(err)
 		}

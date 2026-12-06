@@ -30,8 +30,9 @@ func NewPerson() resource.Resource {
 	return &personResource{}
 }
 
-// deviceTrackerEntityID matches the entity ID of a device tracker, as Home Assistant validates it.
-var deviceTrackerEntityID = regexp.MustCompile(`^device_tracker\.[a-z0-9_]+$`)
+// deviceTrackerEntityID matches the entity ID of a device tracker, as Home Assistant validates it:
+// the object ID has no underscore at its start or end, and no two in a row.
+var deviceTrackerEntityID = regexp.MustCompile(`^device_tracker\.[a-z0-9]+(_[a-z0-9]+)*$`)
 
 type personResource struct {
 	persons client.Persons
@@ -46,9 +47,15 @@ type personModel struct {
 }
 
 func newPersonModel(p client.Person) personModel {
+	// Home Assistant keeps a tracker listed twice, which a set cannot hold: the state would be
+	// rejected, and every refresh would fail.
 	trackers := make([]attr.Value, 0, len(p.DeviceTrackers))
+	seen := make(map[string]bool, len(p.DeviceTrackers))
 	for _, t := range p.DeviceTrackers {
-		trackers = append(trackers, types.StringValue(t))
+		if !seen[t] {
+			seen[t] = true
+			trackers = append(trackers, types.StringValue(t))
+		}
 	}
 	return personModel{
 		ID:             types.StringValue(p.ID),
