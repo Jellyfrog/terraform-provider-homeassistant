@@ -62,11 +62,6 @@ func NewUsers(ws WSCommander) Users {
 	}}
 }
 
-// Configured reports whether u is connected to an instance.
-func (u Users) Configured() bool {
-	return u.ws != nil
-}
-
 // Current returns the user whose token the client uses (`auth/current_user`). Only its ID, Name,
 // and IsOwner are set: this command names a credential's type differently, so Logins is 0.
 func (u Users) Current(ctx context.Context) (User, error) {

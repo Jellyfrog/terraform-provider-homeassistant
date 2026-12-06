@@ -35,7 +35,8 @@ func NewUser() resource.Resource {
 }
 
 type userResource struct {
-	users client.Users
+	// users is nil until the provider is configured.
+	users *client.Users
 }
 
 type userModel struct {
@@ -147,7 +148,7 @@ func normalUsername(s string) string {
 
 func (r *userResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if c := haClient(req, resp); c != nil {
-		r.users = client.NewUsers(c.WS)
+		r.users = new(client.NewUsers(c.WS))
 	}
 }
 
@@ -162,12 +163,12 @@ func (m userModel) fields() map[string]any {
 
 // missingPassword adds an error to diags if creating the login username has no password, which
 // Home Assistant would otherwise accept as an empty one, and returns whether it did.
-func missingPassword(username, password types.String, diags *diag.Diagnostics) bool {
-	if username.IsNull() || !password.IsNull() {
+func (m userModel) missingPassword(diags *diag.Diagnostics) bool {
+	if m.Username.IsNull() || !m.Password.IsNull() {
 		return false
 	}
 	diags.AddAttributeError(path.Root("password"), "Missing password",
-		fmt.Sprintf("Creating the login %q needs a password. Set `password`.", username.ValueString()))
+		fmt.Sprintf("Creating the login %q needs a password. Set `password`.", m.Username.ValueString()))
 	return true
 }
 
@@ -186,7 +187,7 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 	var plan userModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	// The plan checks this too, but not while username is unknown.
-	if resp.Diagnostics.HasError() || missingPassword(plan.Username, plan.Password, &resp.Diagnostics) {
+	if resp.Diagnostics.HasError() || plan.missingPassword(&resp.Diagnostics) {
 		return
 	}
 
@@ -260,7 +261,7 @@ func (r *userResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 	hasLogin := !state.Username.IsNull()
 	switch {
 	case !hasLogin && !plan.Username.IsUnknown():
-		missingPassword(plan.Username, plan.Password, &resp.Diagnostics)
+		plan.missingPassword(&resp.Diagnostics)
 	case hasLogin && plan.Username.IsNull():
 		resp.Diagnostics.AddAttributeWarning(path.Root("username"), "Login will be deleted",
 			fmt.Sprintf("`username` is not set, so applying deletes the login %q of user %s, and it can no "+
@@ -279,7 +280,7 @@ func (r *userResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 func (r *userResource) warnUnlessOwner(ctx context.Context, attr path.Path, id string, diags *diag.Diagnostics) {
 	token := "the provider's token may not be the owner's, so applying may fail at that step " +
 		"(the provider could not check its token yet)"
-	if r.users.Configured() {
+	if r.users != nil {
 		u, err := r.users.Current(ctx)
 		switch {
 		case err == nil && u.IsOwner:
@@ -372,7 +373,6 @@ func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		return
 	}
 	id := state.ID.ValueString()
-	password := plan.Password
 
 	fields := plan.fields()
 	fields["is_active"] = plan.IsActive.ValueBool()
@@ -390,10 +390,10 @@ func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	oldName, newName := state.Username, plan.Username
 	switch {
 	case oldName.IsNull() && !newName.IsNull():
-		if missingPassword(newName, password, &resp.Diagnostics) || !loginIs(u, nil, &resp.Diagnostics) {
+		if plan.missingPassword(&resp.Diagnostics) || !loginIs(u, nil, &resp.Diagnostics) {
 			return
 		}
-		if err := r.users.CreateCredentials(ctx, id, newName.ValueString(), password.ValueString()); err != nil {
+		if err := r.users.CreateCredentials(ctx, id, newName.ValueString(), plan.Password.ValueString()); err != nil {
 			resp.Diagnostics.AddError("Creating login", client.ErrorDetail(err))
 			return
 		}
@@ -415,7 +415,7 @@ func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, r
 			resp.Diagnostics.Append(resp.State.Set(ctx, saved)...)
 		}
 		if passwordChanged(plan, state) {
-			if err := r.users.ChangePassword(ctx, id, password.ValueString()); err != nil {
+			if err := r.users.ChangePassword(ctx, id, plan.Password.ValueString()); err != nil {
 				resp.Diagnostics.AddAttributeError(path.Root("password"), "Changing password", ownerHint(err))
 				return
 			}
@@ -432,10 +432,10 @@ func loginIs(u client.User, want *string, diags *diag.Diagnostics) bool {
 	if !managed(u, diags) {
 		return false
 	}
-	if got := loginName(u.Username); got != loginName(want) {
+	if got, exp := loginName(u.Username), loginName(want); got != exp {
 		diags.AddAttributeError(path.Root("username"), "Login changed outside OpenTofu",
 			fmt.Sprintf("The login of user %s is %s in Home Assistant, but the plan expected %s. Plan again.",
-				u.ID, got, loginName(want)))
+				u.ID, got, exp))
 		return false
 	}
 	return true

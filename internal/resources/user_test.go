@@ -127,7 +127,7 @@ func newFakeUsers(users ...client.User) *fakeUsers {
 }
 
 func userRes(f *fakeUsers) *userResource {
-	return &userResource{users: client.NewUsers(f)}
+	return &userResource{users: new(client.NewUsers(f))}
 }
 
 func jane() userModel {
@@ -138,18 +138,11 @@ func jane() userModel {
 	}
 }
 
-// userRequest returns the plan and config of a configuration m.
-func userRequest(t *testing.T, r *userResource, m userModel) (tfsdk.Plan, tfsdk.Config) {
-	t.Helper()
-	return planOf(t, r, m), tfsdk.Config(stateOf(t, r, m))
-}
-
 func createUser(t *testing.T, f *fakeUsers, m userModel) (userModel, resource.CreateResponse) {
 	t.Helper()
 	r := userRes(f)
 	resp := resource.CreateResponse{State: stateOf(t, r, userModel{})}
-	plan, config := userRequest(t, r, m)
-	r.Create(t.Context(), resource.CreateRequest{Plan: plan, Config: config}, &resp)
+	r.Create(t.Context(), resource.CreateRequest{Plan: planOf(t, r, m)}, &resp)
 	var got userModel
 	if !resp.Diagnostics.HasError() {
 		resp.State.Get(t.Context(), &got)
@@ -175,8 +168,7 @@ func updateUser(t *testing.T, f *fakeUsers, old, m userModel) (userModel, resour
 	r := userRes(f)
 	state := stateOf(t, r, old)
 	resp := resource.UpdateResponse{State: state}
-	plan, config := userRequest(t, r, m)
-	r.Update(t.Context(), resource.UpdateRequest{Plan: plan, Config: config, State: state}, &resp)
+	r.Update(t.Context(), resource.UpdateRequest{Plan: planOf(t, r, m), State: state}, &resp)
 	var got userModel
 	resp.State.Get(t.Context(), &got)
 	return got, resp
@@ -365,9 +357,9 @@ func modifyUserPlan(t *testing.T, state *userModel, plan userModel) resource.Mod
 
 func modifyUserPlanWith(t *testing.T, r *userResource, state *userModel, plan userModel) resource.ModifyPlanResponse {
 	t.Helper()
-	p, config := userRequest(t, r, plan)
+	p := planOf(t, r, plan)
 	req := resource.ModifyPlanRequest{
-		Plan: p, Config: config,
+		Plan:  p,
 		State: tfsdk.State{Schema: p.Schema, Raw: tftypes.NewValue(p.Schema.Type().TerraformType(t.Context()), nil)},
 	}
 	if state != nil {
@@ -427,12 +419,12 @@ func TestUserModifyPlanWarnsWithoutOwnerToken(t *testing.T) {
 		name     string
 		plan     userModel
 		notOwner bool
-		want     bool
+		wantPath string // the attribute the warning points at, or "" for no warning
 	}{
-		{"rename", renamed, true, true},
-		{"password", repassed, true, true},
-		{"rename as owner", renamed, false, false},
-		{"settings only", renamedName, true, false},
+		{"rename", renamed, true, "username"},
+		{"password", repassed, true, "password"},
+		{"rename as owner", renamed, false, ""},
+		{"settings only", renamedName, true, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFakeUsers()
@@ -440,12 +432,15 @@ func TestUserModifyPlanWarnsWithoutOwnerToken(t *testing.T) {
 			resp := modifyUserPlanWith(t, userRes(f), &withLogin, tc.plan)
 			checkDiags(t, resp.Diagnostics, "")
 			w := resp.Diagnostics.Warnings()
-			if got := len(w) == 1 && strings.Contains(w[0].Detail(), "token of the owner"); got != tc.want || len(w) > 1 {
-				t.Errorf("warnings = %v, want one about the owner's token: %v", w, tc.want)
+			if tc.wantPath == "" {
+				if len(w) != 0 {
+					t.Errorf("warnings = %v, want none", w)
+				}
+				return
 			}
-			// The warning points at the attribute that changes.
-			if wp, ok := firstWithPath(w); tc.name == "password" && (!ok || !wp.Path().Equal(path.Root("password"))) {
-				t.Errorf("warning path = %v, want password", w)
+			if len(w) != 1 || !strings.Contains(w[0].Detail(), "token of the owner") ||
+				!w[0].(diag.DiagnosticWithPath).Path().Equal(path.Root(tc.wantPath)) {
+				t.Errorf("warnings = %v, want one about the owner's token on %s", w, tc.wantPath)
 			}
 		})
 	}
@@ -470,12 +465,12 @@ func TestUserModifyPlanWarnsWhenUnconfigured(t *testing.T) {
 func TestUserCreateUndoneWhenStateFails(t *testing.T) {
 	f := newFakeUsers()
 	r := userRes(f)
-	plan, config := userRequest(t, r, jane())
+	plan := planOf(t, r, jane())
 	// A state of another schema cannot take the user.
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schema.Schema{
 		Attributes: map[string]schema.Attribute{"id": schema.StringAttribute{Computed: true}},
 	}}}
-	r.Create(t.Context(), resource.CreateRequest{Plan: plan, Config: config}, &resp)
+	r.Create(t.Context(), resource.CreateRequest{Plan: plan}, &resp)
 	errs := resp.Diagnostics.Errors()
 	if len(errs) != 2 || !strings.Contains(errs[1].Detail(), "deleted again") {
 		t.Errorf("errors = %v, want the state error and one saying the user was deleted again", errs)
@@ -559,9 +554,9 @@ func TestUserCreateUndoneWhenCancelled(t *testing.T) {
 			f := newFakeUsers()
 			f.cancelOn, f.cancel = step, cancel
 			r := userRes(f)
-			plan, config := userRequest(t, r, jane()) // jane is inactive, so create also updates
+			plan := planOf(t, r, jane()) // jane is inactive, so create also updates
 			resp := resource.CreateResponse{State: stateOf(t, r, userModel{})}
-			r.Create(ctx, resource.CreateRequest{Plan: plan, Config: config}, &resp)
+			r.Create(ctx, resource.CreateRequest{Plan: plan}, &resp)
 			checkDiags(t, resp.Diagnostics, "deleted again")
 			if len(f.users) != 0 {
 				t.Errorf("users left behind after Ctrl-C: %+v", f.users)
@@ -600,14 +595,4 @@ func TestUserUpdateRejectsLoginChangedOutside(t *testing.T) {
 			t.Error("a login was deleted")
 		}
 	})
-}
-
-// firstWithPath returns the first diagnostic in diags that names an attribute.
-func firstWithPath(diags diag.Diagnostics) (diag.DiagnosticWithPath, bool) {
-	for _, d := range diags {
-		if wp, ok := d.(diag.DiagnosticWithPath); ok {
-			return wp, true
-		}
-	}
-	return nil, false
 }
