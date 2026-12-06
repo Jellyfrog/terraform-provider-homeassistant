@@ -237,7 +237,8 @@ its entities too.
   odd entry doesn't fail the whole list. Unlike `homeassistant_entities`,
   which reads `/api/states`, it includes disabled entities and has no state or attributes.
   `original_device_class` is not in the list (only `config/entity_registry/get` has it), so it is
-  not offered; filter on the device class with `homeassistant_entities`. With `device_id` and
+  not offered: fetching it would cost one call per entity instead of one per read. Filter on the
+  device class with `homeassistant_entities`. With `device_id` and
   `entity_category`, one read and a `for` expression find the primary entities of many devices
   (issue #90):
 
