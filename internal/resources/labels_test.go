@@ -560,6 +560,51 @@ func TestEntityLabelUpdateFailedRemoval(t *testing.T) {
 	}
 }
 
+// If a move's write to the new entity fails after it was applied, e.g. its reply is lost, the
+// label comes off the new entity again and the state keeps the old entity. A label the new entity
+// had before is never written, so it cannot be taken off.
+func TestEntityLabelUpdateFailedAdd(t *testing.T) {
+	f := &fakeEntityRegistry{
+		entries: map[string]client.EntityEntry{
+			"sensor.old": {ID: "abc", EntityID: "sensor.old", Labels: []string{"mine", "backup"}},
+			"sensor.new": {ID: "def", EntityID: "sensor.new", Labels: []string{"theirs"}},
+		},
+		failAfterUpdates: map[string]error{"sensor.new": errors.New("connection lost")},
+	}
+	plan := entityLabel("", "sensor.new", "backup")
+	plan.ID = types.StringUnknown()
+	got, diags := updateWith(t, &entityLabelResource{entities: client.Entities(f)}, entityLabel("abc", "sensor.old", "backup"), plan)
+	checkDiags(t, diags, "connection lost")
+	if got.ID.ValueString() != "abc" || got.EntityID.ValueString() != "sensor.old" {
+		t.Errorf("state = %v / %v, want abc / sensor.old kept", got.ID, got.EntityID)
+	}
+	if labels := f.entries["sensor.new"].Labels; !slices.Equal(labels, []string{"theirs"}) {
+		t.Errorf("new entity's labels = %v, want only theirs", labels)
+	}
+	if labels := f.entries["sensor.old"].Labels; !slices.Equal(labels, []string{"mine", "backup"}) {
+		t.Errorf("old entity's labels = %v, want mine and backup kept", labels)
+	}
+}
+
+// After Update puts back a label that Read found missing, private state no longer flags it, so a
+// plan without refresh plans no update.
+func TestEntityLabelClearLabelMissing(t *testing.T) {
+	private := fakePrivate{}
+	value, _ := json.Marshal(lastSeen{ID: "abc", EntityID: "sensor.renamed", LabelMissing: true})
+	private[lastSeenKey] = value
+	var diags diag.Diagnostics
+	clearLabelMissing(t.Context(), private, private, "def", &diags)
+	if !labelMissing(t.Context(), private, "abc", &diags) {
+		t.Error("another registry ID cleared the flag")
+	}
+	clearLabelMissing(t.Context(), private, private, "abc", &diags)
+	checkDiags(t, diags, "")
+	seen, known, _ := readLastSeen(t.Context(), private, "abc")
+	if !known || seen.LabelMissing || seen.EntityID != "sensor.renamed" {
+		t.Errorf("last seen = %+v, %v; want sensor.renamed without the flag", seen, known)
+	}
+}
+
 // An entity renamed elsewhere between the lookup and the write gets its label all the same.
 func TestEntityLabelRenamedDuringWrite(t *testing.T) {
 	f := &fakeEntityRegistry{entries: map[string]client.EntityEntry{

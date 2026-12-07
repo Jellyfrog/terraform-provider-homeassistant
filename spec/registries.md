@@ -303,8 +303,10 @@ A changed `entity_id` is an in-place update (`id` is planned unknown):
 - Same registry `id` as in state (the config follows a rename made elsewhere): only the state
   changes, and the label is added again if it is missing.
 - Another entity: add the label to it, then remove it from the old entity (a gone old entity is
-  fine), and take its `id`. If the removal fails, the label comes off the new entity again, if this
-  update added it there, and the state keeps the old entity: the next apply retries the move.
+  fine), and take its `id`. If the removal fails, or the write to the new entity fails once sent
+  (e.g. on cancellation, when it may have been applied), the label comes off the new entity again,
+  if this update added it there, and the state keeps the old entity: the next apply retries the
+  move.
 
 The move doesn't know about other resources:
 

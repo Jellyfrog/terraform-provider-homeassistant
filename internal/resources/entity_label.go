@@ -158,13 +158,23 @@ func (r *entityLabelResource) editLabels(ctx context.Context, m entityLabelModel
 }
 
 // addLabel adds m's label to m's entity, which must be in the registry. added is false if the
-// entity had the label already.
+// entity had the label already. It is true if the label was missing and written, also if the write
+// failed: a write that fails once sent, e.g. on cancellation, may have added the label all the same.
 func (r *entityLabelResource) addLabel(ctx context.Context, m entityLabelModel) (added bool, err error) {
 	found, changed, err := r.editLabels(ctx, m, withLabel)
 	if err == nil && !found {
 		err = fmt.Errorf("entity %s is not in the entity registry", m.EntityID.ValueString())
 	}
-	return changed && err == nil, err
+	return changed, err
+}
+
+// undoAdd takes m's label off m's entity again after addLabel added it, even if ctx is cancelled,
+// and joins any error to err.
+func (r *entityLabelResource) undoAdd(ctx context.Context, m entityLabelModel, err error) error {
+	if undoErr := r.removeLabel(context.WithoutCancel(ctx), m); undoErr != nil {
+		err = errors.Join(err, fmt.Errorf("removing it from %s again: %w", m.EntityID.ValueString(), undoErr))
+	}
+	return err
 }
 
 // removeLabel removes m's label from m's entity. An entity that is gone has no label left to
@@ -312,6 +322,11 @@ func (r *entityLabelResource) Update(ctx context.Context, req resource.UpdateReq
 		if entry.ID != state.ID.ValueString() {
 			added, err := r.addLabel(ctx, plan)
 			if err != nil {
+				// The state keeps the old entity: a failed write may have added the label all the
+				// same, and nothing would record it.
+				if added {
+					err = r.undoAdd(ctx, plan, err)
+				}
 				resp.Diagnostics.AddError("Adding label to entity", client.ErrorDetail(err))
 				resp.State.Raw = req.State.Raw
 				return
@@ -321,9 +336,7 @@ func (r *entityLabelResource) Update(ctx context.Context, req resource.UpdateReq
 				// then nothing records the label that this update added to the new entity, and a
 				// destroy would leave it there: so it comes off again, even if ctx is cancelled.
 				if added {
-					if undoErr := r.removeLabel(context.WithoutCancel(ctx), plan); undoErr != nil {
-						err = errors.Join(err, fmt.Errorf("removing it from %s again: %w", entityID, undoErr))
-					}
+					err = r.undoAdd(ctx, plan, err)
 				}
 				resp.Diagnostics.AddError("Removing label from the previous entity",
 					fmt.Sprintf("The label could not be removed from %s, so the state keeps that entity "+
@@ -342,7 +355,21 @@ func (r *entityLabelResource) Update(ctx context.Context, req resource.UpdateReq
 		resp.State.Raw = req.State.Raw
 		return
 	}
+	clearLabelMissing(ctx, req.Private, resp.Private, plan.ID.ValueString(), &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+}
+
+// clearLabelMissing records in private that the entity with registry ID id has the label again,
+// if prior says Read found it without, so that a plan without refresh plans no update for it.
+func clearLabelMissing(ctx context.Context, prior privateGetter, private privateSetter, id string, diags *diag.Diagnostics) {
+	seen, known, getDiags := readLastSeen(ctx, prior, id)
+	diags.Append(getDiags...)
+	if !known || !seen.LabelMissing {
+		return
+	}
+	seen.LabelMissing = false
+	value, _ := json.Marshal(seen)
+	diags.Append(private.SetKey(ctx, lastSeenKey, value)...)
 }
 
 func (r *entityLabelResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

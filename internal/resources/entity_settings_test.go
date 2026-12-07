@@ -277,6 +277,9 @@ type fakeEntityRegistry struct {
 	beforeUpdate func()
 	// failUpdates holds the error with which each update of an entity ID fails.
 	failUpdates map[string]error
+	// failAfterUpdates holds the error with which the next update of an entity ID fails after it
+	// has been applied, as when the reply is lost.
+	failAfterUpdates map[string]error
 }
 
 func (f *fakeEntityRegistry) Command(_ context.Context, typ string, params map[string]any, result any) error {
@@ -315,6 +318,10 @@ func (f *fakeEntityRegistry) Command(_ context.Context, typ string, params map[s
 		if labels, ok := params["labels"].([]string); ok {
 			e.Labels = labels
 			f.entries[e.EntityID] = e
+		}
+		if err := f.failAfterUpdates[params["entity_id"].(string)]; err != nil {
+			delete(f.failAfterUpdates, params["entity_id"].(string))
+			return err
 		}
 		reply = map[string]any{"entity_entry": e}
 	default:
