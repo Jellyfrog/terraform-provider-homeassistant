@@ -121,7 +121,11 @@ func (r *entitySettingsResource) Schema(ctx context.Context, _ resource.SchemaRe
 			},
 			"labels": schema.SetAttribute{
 				Description: "IDs of the labels on the entity. When set, this is the complete " +
-					"list: labels added elsewhere are removed.",
+					"list: labels added elsewhere are removed. Unsetting it removes every label. To " +
+					"add single labels and keep the others, use `homeassistant_entity_label` " +
+					"instead. To switch without losing labels, unset `labels` and add the label " +
+					"resources, then, before applying, run `tofu state rm` and `tofu import` on " +
+					"this resource, so that it no longer manages the list.",
 				ElementType: types.StringType,
 				Optional:    true,
 			},
@@ -227,14 +231,16 @@ func (m *entitySettingsModel) computedFrom(e client.EntityEntry) {
 	m.OriginalName = types.StringPointerValue(e.OriginalName)
 }
 
-// awaitEntity polls the registry until entityID is in it, for at most timeout.
-func (r *entitySettingsResource) awaitEntity(ctx context.Context, entityID string, timeout time.Duration) (client.EntityEntry, error) {
+// awaitEntityEntry polls the entity registry until entityID is in it, for at most timeout, which
+// the `timeouts` attribute timeoutName (`create` or `update`) sets. The settings and label
+// resources wait for their entity this way.
+func awaitEntityEntry(ctx context.Context, entities client.EntityRegistry, entityID string, timeout time.Duration, timeoutName string) (client.EntityEntry, error) {
 	return awaitRegistry(ctx, timeout, func(ctx context.Context) (client.EntityEntry, bool, error) {
-		return r.entities.Get(ctx, entityID)
+		return entities.Get(ctx, entityID)
 	}, fmt.Errorf("entity %s did not appear in the entity registry within %s.\n\n"+
 		"Check that the entity ID is correct and that the integration providing it is set up. "+
 		"Entities without a unique ID are never in the registry and cannot be managed. If the "+
-		"integration needs longer, raise `timeouts.create`", entityID, timeout))
+		"integration needs longer, raise `timeouts.%s`", entityID, timeout, timeoutName))
 }
 
 func (r *entitySettingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -250,7 +256,7 @@ func (r *entitySettingsResource) Create(ctx context.Context, req resource.Create
 	}
 
 	entityID := plan.EntityID.ValueString()
-	entry, err := r.awaitEntity(ctx, entityID, timeout)
+	entry, err := awaitEntityEntry(ctx, r.entities, entityID, timeout, "create")
 	if err != nil {
 		resp.Diagnostics.AddError("Waiting for entity", client.ErrorDetail(err))
 		return

@@ -1,7 +1,11 @@
 package resources
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -50,5 +54,18 @@ func TestRegistryFlag(t *testing.T) {
 	}
 	if got := registryFlag(types.BoolNull(), types.BoolNull(), &user); !got.IsNull() {
 		t.Errorf("unmanaged flag = %v, want null", got)
+	}
+}
+
+// A command that gets no reply within the client's timeout is reported as it is, not as an entry
+// that did not appear.
+func TestAwaitRegistryKeepsCommandTimeout(t *testing.T) {
+	noReply := fmt.Errorf("config/device_registry/list: no reply within 30s: %w", context.DeadlineExceeded)
+	notFound := errors.New("did not appear")
+	_, err := awaitRegistry(t.Context(), time.Hour, func(context.Context) (string, bool, error) {
+		return "", false, noReply
+	}, notFound)
+	if !errors.Is(err, noReply) {
+		t.Errorf("err = %v, want %v", err, noReply)
 	}
 }

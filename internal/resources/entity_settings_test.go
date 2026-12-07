@@ -48,8 +48,7 @@ func fastPolls(t *testing.T) {
 func TestAwaitEntityWaitsUntilItAppears(t *testing.T) {
 	fastPolls(t)
 	f := &appearingEntity{after: 4}
-	r := &entitySettingsResource{entities: client.Entities(f)}
-	entry, err := r.awaitEntity(context.Background(), "sensor.moon_phase", time.Minute)
+	entry, err := awaitEntityEntry(context.Background(), client.Entities(f), "sensor.moon_phase", time.Minute, "create")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,8 +59,7 @@ func TestAwaitEntityWaitsUntilItAppears(t *testing.T) {
 
 func TestAwaitEntityTimesOut(t *testing.T) {
 	fastPolls(t)
-	r := &entitySettingsResource{entities: client.Entities(&appearingEntity{after: 1 << 30})}
-	_, err := r.awaitEntity(context.Background(), "sensor.typo", 20*time.Millisecond)
+	_, err := awaitEntityEntry(context.Background(), client.Entities(&appearingEntity{after: 1 << 30}), "sensor.typo", 20*time.Millisecond, "create")
 	if err == nil {
 		t.Fatal("no error")
 	}
@@ -274,6 +272,11 @@ type fakeEntityRegistry struct {
 	entries      map[string]client.EntityEntry
 	calls        []string
 	updateParams map[string]any
+	// beforeUpdate, if set, runs once before the next update, e.g. to rename an entity
+	// concurrently.
+	beforeUpdate func()
+	// failUpdates holds the error with which each update of an entity ID fails.
+	failUpdates map[string]error
 }
 
 func (f *fakeEntityRegistry) Command(_ context.Context, typ string, params map[string]any, result any) error {
@@ -289,6 +292,13 @@ func (f *fakeEntityRegistry) Command(_ context.Context, typ string, params map[s
 	case "config/entity_registry/list":
 		reply = slices.Collect(maps.Values(f.entries))
 	case "config/entity_registry/update":
+		if f.beforeUpdate != nil {
+			f.beforeUpdate()
+			f.beforeUpdate = nil
+		}
+		if err := f.failUpdates[params["entity_id"].(string)]; err != nil {
+			return err
+		}
 		f.updateParams = params
 		e, ok := f.entries[params["entity_id"].(string)]
 		if !ok {
@@ -301,6 +311,10 @@ func (f *fakeEntityRegistry) Command(_ context.Context, typ string, params map[s
 			delete(f.entries, e.EntityID)
 			e.EntityID = n
 			f.entries[n] = e
+		}
+		if labels, ok := params["labels"].([]string); ok {
+			e.Labels = labels
+			f.entries[e.EntityID] = e
 		}
 		reply = map[string]any{"entity_entry": e}
 	default:

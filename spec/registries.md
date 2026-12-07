@@ -112,7 +112,7 @@ resource "homeassistant_entity_settings" "ceiling" {
 | `icon` | string | `null` |
 | `area_id` | string | `null` (inherits the device's area) |
 | `inherit_area` | bool, only `true`; conflicts with `area_id`. Writes `area_id: null`; reads `true` only if `area_id` is `null` (ADR-0030) | not reset |
-| `labels` | set(string) | `[]` |
+| `labels` | set(string); the complete list (for single labels, see `homeassistant_entity_label`) | `[]` |
 | `hidden` | bool → `hidden_by: "user"`, or `null` if it was `"user"` | `null` if `true` |
 | `disabled` | bool → `disabled_by: "user"`, or `null` if it was `"user"` | `null` if `true` |
 
@@ -195,7 +195,7 @@ ID and import ID: `device_id`.
 | `device_id` | string, required, forces replacement | — |
 | `name_by_user` | string | `null` |
 | `area_id` | string | `null` |
-| `labels` | set(string) | `[]` |
+| `labels` | set(string); the complete list (for single labels, see `homeassistant_device_label`) | `[]` |
 | `disabled` | bool → `disabled_by: "user"`, or `null` if it was `"user"` | `null` if `true` |
 
 As for entities, `disabled_by` can also be set by integrations or config entries; the provider
@@ -205,6 +205,120 @@ its entities too.
 | Computed |
 |---|
 | `name`, `manufacturer`, `model`, `sw_version`, `hw_version`, `identifiers` (list(list(string))), `config_entries` (list(string)) |
+
+## Label resources
+
+`labels` on a settings resource is the complete list. A label resource instead puts one label on
+one device or entity and leaves the entry's other labels alone, so labels set in the UI or by other
+configurations stay.
+
+HA has no command for one label: the registries' `update` takes the complete `labels` list. So
+each write reads the entry, edits its list, and writes it back. From the read to the write, the
+provider holds a lock per entry (`device:<device_id>`, `entity:<registry id>`), so label resources
+on one entry that Tofu applies in parallel keep each other's label. The lock covers one provider
+instance only. If another provider configuration, the UI, or another tool writes the entry between
+the read and the write, a label can still be lost. A label that a resource manages then shows as
+drift in its configuration's next plan; one that nothing manages, e.g. one just added in the UI,
+is lost without notice.
+
+- **Create:** wait for the entry, as for the settings resources (`timeouts = { create = "…" }`,
+  default 60s), without the lock. Then add the label and write the list, if the label isn't there
+  yet.
+- **Read:** if the entry is gone, remove from state, and the next plan re-creates the resource.
+  A device without the label is removed from state too, and re-created with the label. An entity
+  without the label keeps the resource (below). Labels added elsewhere cause no diff.
+- **Update:** `device_id` and `label_id` force replacement; the entity's `entity_id` changes in
+  place (below).
+- **Delete:** remove the label and write the list. It does this even if the entry had the label
+  before the resource existed (ADR-0010: earlier values are not restored). A gone entry or label
+  needs nothing.
+- **Import:** `<device_id>/<label_id>` or `<entity_id>/<label_id>`. Label IDs are slugs and never
+  contain `/`.
+
+Don't combine a label resource with `labels` on a settings resource of the same entry: the list
+removes the label on every apply, and the label resource adds it back. Two label resources for the
+same entry and label both read as present, and destroying either removes the label; with a changed
+resource address, a `moved` block keeps one resource. Since HA
+2026.12, the label must exist; refer to `homeassistant_label.x.id`.
+
+Removing `labels` from a settings resource resets it to `[]` (ADR-0010), which removes every label
+from the entry, also those that label resources in the same apply add or keep. To switch from
+`labels` to label resources without losing labels, remove `labels` from the configuration and add
+the label resources, then, before applying, make the state forget the list: `tofu state rm` and
+`tofu import` the settings resource. An imported settings resource manages no field.
+
+```hcl
+data "homeassistant_devices" "esphome" {
+  integration = "esphome"
+}
+
+resource "homeassistant_device_label" "backup" {
+  for_each  = toset(data.homeassistant_devices.esphome.devices[*].device_id)
+  device_id = each.key
+  label_id  = homeassistant_label.backup.id
+}
+```
+
+### `homeassistant_device_label`
+
+Commands: `config/device_registry/list` (filtered by ID), `config/device_registry/update`.
+
+| Argument | Type |
+|---|---|
+| `device_id` | string, required, forces replacement |
+| `label_id` | string, required, forces replacement |
+
+### `homeassistant_entity_label`
+
+Commands: `config/entity_registry/get`, `config/entity_registry/list`,
+`config/entity_registry/update`.
+
+| Argument | Type |
+|---|---|
+| `entity_id` | string, required; selects the entity; a change moves the label in place |
+| `label_id` | string, required, forces replacement |
+
+| Computed | |
+|---|---|
+| `id` | registry ID of the entity |
+
+The entity is found by its registry `id` (ADR-0025), with `get` by `entity_id` first and `list`
+only if that misses or returns another `id`. Unlike entity settings, `entity_id` only selects the
+entity. Read does not write a rename made elsewhere to state, so the plan stays empty and the label
+stays on the renamed entity. Read keeps the entity ID it found the entity under in private state,
+with the registry `id`, and tries the `get` with that one first: a rename costs one `list`, not one
+per Read. After an import, the first Read fills in `id` from the `get` by `entity_id`. If a write
+fails because the entity was renamed in between, the entity is found again by `id` and the write is
+retried once.
+
+If the entity is in the registry but doesn't have the label, e.g. one removed in the UI, Read keeps
+the resource and records that in private state; on import, nothing is imported. A re-create would
+wait for the configured `entity_id`, which after a rename made elsewhere no longer exists. Instead,
+ModifyPlan plans `id` unknown, and the in-place update adds the label again to the entity found by
+its registry `id`.
+
+A changed `entity_id` is an in-place update (`id` is planned unknown):
+
+- Update waits for the new `entity_id` (`timeouts = { update = "…" }`, default 60s).
+- Same registry `id` as in state (the config follows a rename made elsewhere): only the state
+  changes, and the label is added again if it is missing.
+- Another entity: add the label to it, then remove it from the old entity (a gone old entity is
+  fine), and take its `id`. If the removal fails, the label comes off the new entity again, if this
+  update added it there, and the state keeps the old entity: the next apply retries the move.
+
+The move doesn't know about other resources:
+
+- If the same configuration renames the entity, e.g. with `homeassistant_entity_settings`, refer to
+  the new entity ID through that resource (`homeassistant_entity_settings.x.entity_id`). With a
+  literal, a failed rename (the new ID is taken) still moves the label, to the entity that has the
+  ID, and the plan stays empty afterwards.
+- A label resource that moves onto an entity that another one with the same label leaves in the
+  same apply can lose the label until the next apply: its add finds the label there, and the other
+  resource's removal takes it away. Inserting into a `count` list shifts every later resource this
+  way, so key label resources by entity ID (`for_each`).
+
+A replacement would lose the label when old and new name the same entity (`create_before_destroy`,
+or after a rename): the create finds the label present, and the destroy removes it.
 
 ## Data sources
 

@@ -99,7 +99,8 @@ func needsRegistryFlag(to, from types.Bool) bool {
 }
 
 // awaitRegistry polls get with backoff until the registry entry exists, for at most timeout. If
-// it does not appear in time, the error is notFound.
+// it does not appear in time, the error is notFound. A command that gets no reply within the
+// client's timeout fails with a deadline too, its own: that error is returned as it is.
 func awaitRegistry[T any](ctx context.Context, timeout time.Duration, get func(context.Context) (T, bool, error), notFound error) (T, error) {
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -110,7 +111,7 @@ func awaitRegistry[T any](ctx context.Context, timeout time.Duration, get func(c
 		entry, ok, err = get(ctx)
 		return ok, err
 	})
-	if err != nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+	if err != nil && errors.Is(err, context.DeadlineExceeded) && waitCtx.Err() != nil && ctx.Err() == nil {
 		return entry, notFound
 	}
 	return entry, err

@@ -6,6 +6,12 @@ Breaking changes are marked **Breaking** (ADR-0018, ADR-0019).
 
 ## Unreleased
 
+- New resources `homeassistant_device_label` and `homeassistant_entity_label`: one label on a
+  device or entity, leaving its other labels alone, so labels set in the UI stay.
+  `labels` on the settings resources remains the complete list. Don't use both for one device or
+  entity. Removing `labels` from a settings resource removes every label. To switch to the label
+  resources, remove `labels` and add them, then, before applying, run `tofu state rm` and
+  `tofu import` on the settings resource, so that it no longer manages the list.
 - Supports Home Assistant 2026.7 to 2026.12, the six most recent releases (ADR-0003). CI tests
   2026.7.4 and 2026.12.0.
 - Home Assistant 2026.12 removes `cost_adjustment_day` from the grid sources of the Energy
@@ -16,7 +22,8 @@ Breaking changes are marked **Breaking** (ADR-0018, ADR-0019).
   `homeassistant_energy_preferences` does not manage them yet and leaves them as they are.
 - Home Assistant 2026.12 rejects an `area_id` or a label that does not exist on
   `homeassistant_entity_settings` and `homeassistant_device_settings`. Before, it stored the ID.
-  Refer to the area or label resource (`homeassistant_area.kitchen.id`) instead of writing the ID.
+  Refer to the `homeassistant_area` or `homeassistant_label` resource
+  (`homeassistant_area.kitchen.id`) instead of writing the ID.
 - Fixed: a rejected `homeassistant_automation` or `homeassistant_script` shows Home Assistant's
   message again. Home Assistant 2026.12 answers with a longer body, of which the provider showed
   the first 512 bytes as raw JSON.

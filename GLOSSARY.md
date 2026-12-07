@@ -175,6 +175,10 @@ resource. It creates the object using the `id` as its name, then immediately ren
 *field-granular*: they manage only the attributes set in config, and on destroy they reset only
 those. See ADR-0010.
 
+**Label resource** — A resource that puts one label on the registry entry of a device or entity
+(`homeassistant_device_label`, `homeassistant_entity_label`). Unlike `labels` on a settings
+resource, it leaves the entry's other labels alone.
+
 **Field-granular** — Owning only the attributes present in config. Attributes left unset are
 never read into the plan, compared, or written.
 

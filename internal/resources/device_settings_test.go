@@ -36,8 +36,7 @@ func (f *appearingDevice) Command(_ context.Context, typ string, _ map[string]an
 func TestAwaitDeviceWaitsUntilItAppears(t *testing.T) {
 	fastPolls(t)
 	f := &appearingDevice{after: 4}
-	r := &deviceSettingsResource{devices: client.Devices(f)}
-	device, err := r.awaitDevice(context.Background(), "moon1", time.Minute)
+	device, err := awaitDeviceEntry(context.Background(), client.Devices(f), "moon1", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,8 +47,7 @@ func TestAwaitDeviceWaitsUntilItAppears(t *testing.T) {
 
 func TestAwaitDeviceTimesOut(t *testing.T) {
 	fastPolls(t)
-	r := &deviceSettingsResource{devices: client.Devices(&appearingDevice{after: 1 << 30})}
-	_, err := r.awaitDevice(context.Background(), "typo", 20*time.Millisecond)
+	_, err := awaitDeviceEntry(context.Background(), client.Devices(&appearingDevice{after: 1 << 30}), "typo", 20*time.Millisecond)
 	if err == nil {
 		t.Fatal("no error")
 	}
