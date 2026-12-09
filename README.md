@@ -24,8 +24,8 @@ scenes, helpers, dashboards, and integrations.
   (`homeassistant_esphome`, `homeassistant_mqtt`).
 - **Users and persons** (`homeassistant_user`, with an optional username and password, and
   `homeassistant_person`, with its device trackers).
-- **Data sources** to look things up: entities, devices, areas, integrations, the instance config,
-  and rendered templates.
+- **Data sources** to look things up: entities, the entity registry, devices, areas, integrations,
+  the instance config, and rendered templates.
 - **Provider functions** that build dashboard cards and sections, and automation triggers,
   conditions and actions.
 - Every resource supports `tofu import`.
