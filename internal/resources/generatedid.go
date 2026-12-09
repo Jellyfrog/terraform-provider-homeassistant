@@ -13,7 +13,7 @@ import (
 )
 
 // generatedID creates objects whose ID HA derives from their name (ADR-0009): floors, areas,
-// labels, and input helpers.
+// labels, persons, and input helpers.
 type generatedID struct {
 	// kind names the object in messages, e.g. "label".
 	kind string
@@ -116,7 +116,7 @@ func (v slugValidator) ValidateString(ctx context.Context, req validator.StringR
 
 // withoutNulls removes the fields whose value is a nil pointer, i.e. unset attributes. Registry
 // updates take null to clear a field, but a create may reject it (HA's area create does), so
-// floor, area, and label all create without them.
+// floor, area, label, and person all create without them.
 func withoutNulls(fields map[string]any) map[string]any {
 	for k, v := range fields {
 		if rv := reflect.ValueOf(v); rv.Kind() == reflect.Pointer && rv.IsNil() {

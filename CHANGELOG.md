@@ -20,6 +20,14 @@ Breaking changes are marked **Breaking** (ADR-0018, ADR-0019).
 - Fixed: a rejected `homeassistant_automation` or `homeassistant_script` shows Home Assistant's
   message again. Home Assistant 2026.12 answers with a longer body, of which the provider showed
   the first 512 bytes as raw JSON.
+- New resource `homeassistant_user`: a user (`name`, `group`, `is_active`, `local_only`) with an
+  optional login: `username` and a sensitive `password`, which is kept in state; the plan warns
+  about an empty one. Changing the username or password of an existing user needs the
+  owner's token; the plan warns when the provider's token is not the owner's. Import by ID or
+  username; the owner, system-generated users, and users with more than one login cannot be
+  managed (#93).
+- New resource `homeassistant_person`: a person (`name`, `user_id`, `device_trackers`,
+  `picture`) with a generated ID (ADR-0009). Persons defined in YAML cannot be managed (#93).
 
 ## 1.1.0
 
